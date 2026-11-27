@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Dodge Run by Sayf &amp; Co.</title>
+  <meta name="description" content="Dodge Run by Sayf & Co.: a free 3D endless runner. Dodge, jump and slide through the city, collect coins and diamonds, unlock runners and climb the leaderboard.">
+  <meta name="theme-color" content="#0F1D30">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Dodge Run">
+  <meta property="og:title" content="Dodge Run by Sayf & Co.">
+  <meta property="og:description" content="Dodge, jump and slide. Collect coins and diamonds. How far can you run?">
+  <meta property="og:image" content="/icons/icon-512.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;800&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Dodge Run game"></canvas>
+
+  <!-- In-run HUD -->
+  <div id="hud" class="hud" hidden>
+    <div class="hud-left">
+      <div class="score" id="hudScore">0</div>
+      <div class="mult" id="hudMult" hidden>x2</div>
+    </div>
+    <div class="hud-right">
+      <div class="chip"><i class="ico coin"></i><span id="hudCoins">0</span></div>
+      <div class="chip"><i class="ico gem"></i><span id="hudGems">0</span></div>
+      <button class="icon-btn" id="btnPause" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="powers" id="hudPowers"></div>
+  </div>
+
+  <!-- Main menu -->
+  <section id="menu" class="screen menu">
+    <header class="topbar">
+      <button class="chip account-chip" id="btnAccount"><span class="avatar" id="menuAvatar"></span><span id="menuName">Loading…</span></button>
+      <div class="wallet">
+        <div class="chip"><i class="ico coin"></i><span id="menuCoins">0</span></div>
+        <div class="chip"><i class="ico gem"></i><span id="menuGems">0</span></div>
+      </div>
+    </header>
+    <div class="brand">
+      <div class="logo"><span>DODGE</span><span class="gold">RUN</span></div>
+      <a class="by" href="https://sayfandco.com/" target="_blank" rel="noopener">by <b>Sayf &amp; Co.</b></a>
+    </div>
+    <div class="best" id="menuBest"></div>
+    <button class="btn btn-play" id="btnPlay">PLAY</button>
+    <nav class="menu-grid">
+      <button class="tile" id="btnShop"><span class="t-ico">🛍️</span>Shop</button>
+      <button class="tile" id="btnLeaders"><span class="t-ico">🏆</span>Leaders</button>
+      <button class="tile" id="btnDaily"><span class="t-ico">🎁</span>Daily<i class="badge" id="dailyBadge" hidden></i></button>
+      <button class="tile" id="btnHelp"><span class="t-ico">❔</span>How to</button>
+    </nav>
+    <footer class="menu-foot">
+      <button class="link" id="btnSound">🔊 Sound on</button>
+      <button class="link" id="btnInstall" hidden>⬇ Install app</button>
+    </footer>
+  </section>
+
+  <section id="pause" class="screen dim" hidden>
+    <div class="card center">
+      <h2>Paused</h2>
+      <button class="btn" id="btnResume">Resume</button>
+      <button class="btn btn-ghost" id="btnQuit">Quit run</button>
+    </div>
+  </section>
+
+  <section id="revive" class="screen dim" hidden>
+    <div class="card center">
+      <h2>Keep running?</h2>
+      <div class="ring" id="reviveRing"><span id="reviveCount">5</span></div>
+      <button class="btn btn-gem" id="btnRevive">Revive for <i class="ico gem"></i> <span id="reviveCost">1</span></button>
+      <button class="btn btn-ghost" id="btnSkip">No thanks</button>
+    </div>
+  </section>
+
+  <section id="over" class="screen dim" hidden>
+    <div class="card center">
+      <div class="new-best" id="overBest" hidden>NEW BEST!</div>
+      <div class="big-score" id="overScore">0</div>
+      <div class="muted" id="overDist">0 m</div>
+      <div class="earned">
+        <div class="chip"><i class="ico coin"></i>+<span id="overCoins">0</span></div>
+        <div class="chip"><i class="ico gem"></i>+<span id="overGems">0</span></div>
+      </div>
+      <div class="muted small" id="overNote"></div>
+      <button class="btn btn-play" id="btnAgain">Run again</button>
+      <button class="btn btn-ghost" id="btnMenu">Menu</button>
+    </div>
+  </section>
+
+  <div id="modal" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <header><h2 id="modalTitle"></h2><button class="icon-btn" id="modalClose" aria-label="Close">✕</button></header>
+      <div class="sheet-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Dodge Run needs JavaScript to play.</p></noscript>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

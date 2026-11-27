@@ -1,0 +1,22 @@
+{
+  "name": "dodge-run",
+  "version": "1.0.0",
+  "description": "Dodge Run by Sayf & Co. — a 3D endless runner for the browser and Android, with player accounts, coins, diamonds, a shop and a leaderboard.",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Sayf & Co. (https://sayfandco.com)",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "icons": "node scripts/make-icons.js"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  }
+}
