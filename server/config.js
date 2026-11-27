@@ -34,7 +34,8 @@ module.exports = {
   tokenTtlDays: 60,
   db: env.DB_NAME
     ? {
-        host: env.DB_HOST || '127.0.0.1',
+        // 'localhost' can resolve to IPv6 (::1), which MySQL users may not be granted on.
+        host: !env.DB_HOST || env.DB_HOST === 'localhost' ? '127.0.0.1' : env.DB_HOST,
         port: Number(env.DB_PORT) || 3306,
         user: env.DB_USER,
         password: env.DB_PASSWORD,
