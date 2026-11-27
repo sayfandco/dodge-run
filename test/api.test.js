@@ -5,7 +5,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 
-const { start } = require('../server/index');
+const { start } = require('../server/app');
 const fileStore = require('../server/store/file');
 const eco = require('../server/economy');
 

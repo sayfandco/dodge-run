@@ -51,7 +51,8 @@ public/            Game client (static files)
   sw.js            Service worker (offline play)
   manifest.webmanifest, icons/
 server/            Node.js API + static server (no framework)
-  index.js         HTTP server, routing, security headers, rate limits
+  index.js         Entry point (starts the server)
+  app.js           HTTP server, routing, security headers, rate limits
   api.js           Endpoints
   economy.js       Prices, rewards, anti-cheat limits (single source of truth)
   auth.js          scrypt password hashing, signed tokens
