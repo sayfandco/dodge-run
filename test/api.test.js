@@ -60,6 +60,7 @@ test('finishing a run credits a plausible reward once and clamps cheats', async 
   const s = await call('POST', '/api/runs/start', null, tok);
   assert.equal(s.status, 200);
   assert.ok(s.body.durations.magnet >= 8);
+  assert.ok(s.body.durations.jetpack >= 8 && s.body.durations.sneakers >= 8);
 
   const f = await call('POST', '/api/runs/finish', { runId: s.body.runId, distance: 999999, coins: 999999, diamonds: 999, score: 1e12 }, tok);
   assert.equal(f.status, 200);

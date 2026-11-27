@@ -15,6 +15,8 @@ const UPGRADES = [
   { id: 'magnet',     name: 'Coin Magnet',   desc: 'Pulls in coins from every lane.' },
   { id: 'shield',     name: 'Shield',        desc: 'Absorbs one crash.' },
   { id: 'multiplier', name: '2x Score',      desc: 'Doubles score while active.' },
+  { id: 'jetpack',    name: 'Jetpack',       desc: 'Fly above the traffic through a trail of sky coins.' },
+  { id: 'sneakers',   name: 'Super Jump',    desc: 'Jump high enough to land on tram roofs.' },
 ];
 const UPGRADE_COSTS = [500, 1500, 3500, 7500, 15000]; // cost to reach level 1..5
 const MAX_UPGRADE = UPGRADE_COSTS.length;

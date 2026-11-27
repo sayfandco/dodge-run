@@ -15,17 +15,22 @@ Dodge, jump and slide through the city. Collect coins and diamonds, unlock runne
 
 ## Features
 
-- **3D endless runner:** three lanes, jump, slide, cargo pods, low barriers and high bars, with speed that builds as you go.
+- **3D endless runner:** three lanes, jump, slide, low barriers, overhead signs and trams, with speed that builds as you go. **Ramps** lead up to the tram roofs so you can race across the rooftops.
+- **Golden-hour city:** custom WebGL lighting with a sunset sky and sun, a distant skyline, ACES tone mapping, glass windows that light up, wet asphalt, tram rails, street lamps with glow, trees, and Sayf & Co. billboards.
+- **Juice:** 3-2-1 countdown, camera swoop, speed lines, particles, screen flashes, floating pickup text, haptics, synthesised sound effects and a procedural music track that intensifies as you speed up.
+- **First-run tutorial:** slow-motion hints teach jump, slide, dodge and ramps.
 - **Works everywhere:** desktop (keyboard), phones and tablets (swipe). It is an installable **PWA**, so on Android Chrome you can *Add to Home screen* and it runs full-screen like an app, even offline.
 - **Accounts with a live wallet:** every player gets a guest account instantly, and can save it as a full account (username, password, optional email) to play on any device. Coins, diamonds, runners and upgrades are stored on the server.
 - **Coins and diamonds:** coins come from runs, diamonds are rare finds on the track and in daily rewards.
-- **Shop:** 6 runners (coins or diamonds), power-up upgrades (Magnet, Shield, 2x Score, each up to level 5), and a diamond-to-coin exchange.
+- **Power-ups:** Magnet, Shield, 2x Score, **Jetpack** (fly over the traffic through a trail of sky coins) and **Super Jump** (leap onto tram roofs).
+- **Shop:** 6 runners (coins or diamonds), upgrades for all five power-ups (up to level 5), and a diamond-to-coin exchange.
+- **Settings:** sound, music, vibration, graphics quality (High/Low), replay tutorial.
 - **Revive:** keep a run going by spending diamonds (1, 2, 4, then 8).
 - **Daily rewards:** a 7-day login streak.
 - **Global leaderboard:** top 50 players plus your own rank.
 - **Server-side anti-cheat:** each run is timed on the server, and coins, diamonds, distance and score are capped to what is possible in that time.
 - **Brand:** Sayf & Co. navy `#0F1D30` and gold `#C9A55C`.
-- **No frontend dependencies:** a tiny custom WebGL renderer (about 300 lines) keeps the download small and the game fast on low-end Android phones.
+- **No frontend dependencies:** a small custom WebGL renderer keeps the download tiny, with automatic resolution scaling for low-end Android phones.
 
 ## Controls
 
@@ -34,6 +39,7 @@ Dodge, jump and slide through the city. Collect coins and diamonds, unlock runne
 | Change lane | ← → or A D | Swipe left / right |
 | Jump | ↑, W or Space | Swipe up or tap |
 | Slide / drop fast | ↓ or S | Swipe down |
+| Get on the rooftops | Run up a ramp (or Super Jump) | |
 | Pause | Esc or P | ❚❚ button |
 
 ## Project structure
@@ -42,12 +48,12 @@ Dodge, jump and slide through the city. Collect coins and diamonds, unlock runne
 public/            Game client (static files)
   index.html       Screens: menu, HUD, pause, revive, results, modals
   css/style.css    Sayf & Co. themed UI
-  js/engine.js     Minimal WebGL renderer (meshes, lighting, fog)
+  js/engine.js     WebGL renderer: procedural materials, sky, glow sprites, tone mapping
   js/game.js       Game simulation, level generator, scene drawing
   js/main.js       UI, run lifecycle, shop, daily, leaderboard, account
   js/api.js        API client (token in localStorage)
   js/input.js      Keyboard + swipe controls
-  js/audio.js      Synthesised sound effects (Web Audio)
+  js/audio.js      Synthesised sound effects + procedural music (Web Audio)
   sw.js            Service worker (offline play)
   manifest.webmanifest, icons/
 server/            Node.js API + static server (no framework)

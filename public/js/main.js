@@ -1,5 +1,5 @@
 import { Renderer } from './engine.js';
-import { Game, POWERUPS } from './game.js';
+import { Game, POWERUPS, LANES } from './game.js';
 import { bindInput } from './input.js';
 import { api } from './api.js';
 import { sfx } from './audio.js';
@@ -7,33 +7,48 @@ import { sfx } from './audio.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pref = {
+  get(k, d) { try { const v = localStorage.getItem('dodgerun.' + k); return v == null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('dodgerun.' + k, v); } catch { /* ignore */ } },
+};
 
 let player = null;    // server profile (live wallet)
 let catalog = null;
 let online = true;
-let run = null;       // { id, durations, reviveCost }
+let run = null;       // { id, revives }
 let reviveTimer = null;
 let installPrompt = null;
+let vibrateOn = pref.get('vibrate', '1') === '1';
+let quality = pref.get('quality', 'high');
+
+const setLoad = (p) => { const b = $('loadBar'); if (b) b.style.width = p + '%'; };
+setLoad(20);
 
 // ---------- renderer + game ----------
 let renderer;
 try {
   renderer = new Renderer($('game'));
 } catch (e) {
-  document.body.innerHTML = `<div class="screen"><div class="card center"><h2>Can't start the game</h2><p class="muted">${esc(e.message)} Try Chrome on a recent device.</p></div></div>`;
+  $('loader').innerHTML = `<div class="card center"><h2>Can't start the game</h2><p class="muted">${esc(e.message)} Try Chrome on a recent device.</p></div>`;
   throw e;
 }
+setLoad(45);
 
 const game = new Game(renderer, {
   onCoin: () => sfx.coin(),
-  onDiamond: () => { sfx.diamond(); toast('+1 diamond'); },
-  onPowerup: (k) => { sfx.power(); toast(POWERUPS[k].label + '!'); },
+  onDiamond: (g) => { sfx.diamond(); popupAt(g.x, g.y, g.z, '+1 💎', 'big'); flash(); },
+  onPowerup: (k, u) => { sfx.power(); popupAt(u.x, u.y + 0.6, u.z, POWERUPS[k].label + '!', 'big'); vibrate(30); flash(); },
   onJump: () => sfx.jump(),
   onSlide: () => sfx.slide(),
-  onStumble: () => { sfx.stumble(); vibrate(40); toast('Careful!'); },
-  onShieldBreak: () => { sfx.shield(); vibrate(60); },
-  onCrash: () => { sfx.crash(); vibrate([80, 40, 120]); setTimeout(onCrash, 450); },
+  onLand: () => sfx.land(),
+  onStumble: () => { sfx.stumble(); vibrate(50); edgeWarn(); toast('Careful! One more bump and you\'re out', 1400); },
+  onShieldBreak: () => { sfx.shield(); vibrate(60); flash(); },
+  onCrash: () => { sfx.crash(); vibrate([90, 40, 140]); flash(true); sfx.duckMusic(0.08); setTimeout(onCrash, 650); },
+  onCount: (n) => showCount(n),
+  onHint: (h) => showHint(h),
+  onTutorialDone: () => { pref.set('tutorial', '1'); toast('Nice! You\'re ready. Good luck!', 1800); sfx.reward(); },
 });
+applyQuality();
 
 // ---------- loop ----------
 let last = performance.now();
@@ -43,13 +58,15 @@ function frame(now) {
   last = now;
   game.update(dt);
   game.render();
-  if (game.state === 'running') updateHud();
-  // Drop resolution on slow devices.
+  if (game.state === 'running') {
+    updateHud();
+    sfx.setIntensity((game.speed - 15) / 25 + (game.power.jetpack > 0 ? 0.5 : 0));
+  }
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 2) {
     const fps = fpsN / fpsAcc;
-    if (fps < 40 && (renderer.scale || 1) > 0.6) renderer.scale = (renderer.scale || 1) - 0.15;
-    else if (fps > 57 && (renderer.scale || 1) < 1) renderer.scale = Math.min(1, (renderer.scale || 1) + 0.05);
+    if (fps < 42 && renderer.scale > 0.55) renderer.scale -= 0.12;
+    else if (fps > 57 && renderer.scale < 1) renderer.scale = Math.min(1, renderer.scale + 0.05);
     fpsAcc = 0; fpsN = 0;
   }
   requestAnimationFrame(frame);
@@ -61,13 +78,15 @@ bindInput($('game'), (a) => {
   sfx.unlock();
   if (a === 'pause') return game.state === 'running' ? pause() : game.state === 'paused' ? resume() : null;
   if (a === 'tap') a = 'jump';
-  if (game.state === 'menu' && (a === 'jump') && $('modal').hidden) return startRun();
+  if (game.state === 'menu') { if (a === 'jump' && $('modal').hidden && !$('menu').hidden) startRun(); return; }
   game.action(a);
 });
-
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'running') pause(); });
+// Start the menu music on the first interaction (browsers block autoplay).
+window.addEventListener('pointerdown', () => { if (game.state === 'menu') sfx.startMusic(0); }, { once: true });
+window.addEventListener('keydown', () => { if (game.state === 'menu') sfx.startMusic(0); }, { once: true });
 
-// ---------- screens ----------
+// ---------- UI helpers ----------
 function show(id) {
   for (const s of ['menu', 'pause', 'revive', 'over']) $(s).hidden = s !== id;
   $('hud').hidden = !(id === null || id === 'pause' || id === 'revive');
@@ -81,25 +100,79 @@ function toast(msg, ms = 1600) {
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-function vibrate(p) { try { navigator.vibrate?.(p); } catch { /* ignore */ } }
+function vibrate(p) { if (!vibrateOn) return; try { navigator.vibrate?.(p); } catch { /* ignore */ } }
+
+function flash(red) {
+  const f = $('flash');
+  f.classList.toggle('red', !!red);
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+
+function edgeWarn() {
+  const e = $('edge');
+  e.classList.add('warn');
+  clearTimeout(edgeWarn._t);
+  edgeWarn._t = setTimeout(() => e.classList.remove('warn'), 700);
+}
+
+function popupAt(x, y, z, text, cls = '') {
+  const p = renderer.project(x, y, z);
+  if (!p) return;
+  const el = document.createElement('div');
+  el.className = 'pop ' + cls;
+  el.textContent = text;
+  el.style.left = p.x + 'px';
+  el.style.top = p.y + 'px';
+  $('popups').appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+function showCount(n) {
+  const el = $('countdown');
+  el.hidden = false;
+  el.textContent = n > 0 ? n : 'GO!';
+  el.classList.toggle('go', n === 0);
+  el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+  sfx.count(n);
+  if (n === 0) { sfx.whoosh(); setTimeout(() => (el.hidden = true), 800); }
+}
+
+function showHint(h) {
+  const el = $('hint');
+  if (!h) { el.hidden = true; return; }
+  $('hintKey').textContent = h.key;
+  $('hintText').textContent = h.text;
+  el.hidden = false;
+}
+
+function applyQuality() {
+  game.quality = quality;
+  renderer.maxRatio = quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  renderer.scale = 1;
+}
 
 function renderWallet() {
   if (!player) return;
   $('menuCoins').textContent = fmt(player.coins);
   $('menuGems').textContent = fmt(player.diamonds);
-  $('menuName').textContent = player.isGuest ? 'Guest · Save progress' : player.username;
+  $('menuName').textContent = player.isGuest ? 'Guest runner' : player.username;
+  $('menuSub').textContent = player.isGuest ? 'Tap to save your progress' : player.rank ? `Rank #${player.rank} · ${fmt(player.totalRuns)} runs` : `${fmt(player.totalRuns)} runs`;
   const skin = catalog?.skins.find((s) => s.id === player.skin);
   if (skin) {
-    $('menuAvatar').style.background = skin.colors.accent;
-    $('menuAvatar').style.borderColor = skin.colors.body;
+    const av = $('menuAvatar');
+    av.style.background = skin.colors.accent;
+    av.style.setProperty('--skin', skin.colors.skin);
+    av.style.setProperty('--body', skin.colors.body);
     game.setSkin(skin.colors);
   }
-  $('menuBest').textContent = player.bestScore ? `Best ${fmt(player.bestScore)}${player.rank ? ` · Rank #${player.rank}` : ''}` : 'Swipe to dodge. Tap PLAY to start.';
+  $('menuBest').textContent = player.bestScore ? `🏁 Best ${fmt(player.bestScore)}` : 'Dodge trams, run the rooftops, grab the coins!';
   $('dailyBadge').hidden = !player.daily?.available;
 }
 
+const RING = 2 * Math.PI * 22;
 function updateHud() {
   $('hudScore').textContent = fmt(game.score);
+  $('hudDist').textContent = fmt(game.distance);
   $('hudCoins').textContent = fmt(game.coins);
   $('hudGems').textContent = fmt(game.diamonds);
   $('hudMult').hidden = game.multiplier === 1;
@@ -108,18 +181,25 @@ function updateHud() {
   const key = active.map(([k]) => k).join(',');
   if (wrap.dataset.key !== key) {
     wrap.dataset.key = key;
-    wrap.innerHTML = active.map(([k]) => `<div class="power" data-k="${k}" style="color:${cssColor(POWERUPS[k].color)}">${POWERUPS[k].label}<div class="bar"></div></div>`).join('');
+    wrap.innerHTML = active.map(([k]) => {
+      const c = cssColor(POWERUPS[k].color);
+      return `<div class="power" data-k="${k}"><svg viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="22"/><circle class="fg" cx="26" cy="26" r="22" stroke="${c}" stroke-dasharray="${RING}" stroke-dashoffset="0"/></svg><span>${POWERUPS[k].icon}</span></div>`;
+    }).join('');
   }
   for (const el of wrap.children) {
     const k = el.dataset.k;
-    el.querySelector('.bar').style.transform = `scaleX(${game.power[k] / (game.durations[k] || 8)})`;
+    const f = game.power[k] / (game.durations[k] || 8);
+    el.querySelector('.fg').style.strokeDashoffset = String(RING * (1 - f));
+    el.classList.toggle('ending', game.power[k] < 2);
   }
 }
 const cssColor = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
 
 // ---------- run lifecycle ----------
 async function startRun() {
-  sfx.click();
+  if (startRun.busy) return;
+  startRun.busy = true;
+  sfx.unlock(); sfx.click();
   closeModal();
   run = null;
   game.durations = defaultDurations();
@@ -127,15 +207,20 @@ async function startRun() {
     try {
       const r = await api.startRun();
       run = { id: r.runId, revives: 0 };
-      game.durations = r.durations;
+      game.durations = { ...game.durations, ...r.durations };
     } catch (e) {
       handleApiError(e, true);
     }
   }
-  game.start();
+  const tutorial = pref.get('tutorial', '0') !== '1';
+  game.start({ tutorial });
   show(null);
+  $('hint').hidden = true;
+  $('popups').innerHTML = '';
   updateHud();
+  sfx.startMusic(0.1);
   if (!run) toast('Offline run: rewards will not be saved', 2200);
+  startRun.busy = false;
 }
 
 function defaultDurations() {
@@ -144,8 +229,21 @@ function defaultDurations() {
   return d;
 }
 
-function pause() { if (game.state !== 'running') return; game.state = 'paused'; show('pause'); }
-function resume() { if (game.state !== 'paused') return; game.state = 'running'; show(null); last = performance.now(); }
+function pause() {
+  if (game.state !== 'running') return;
+  game.state = 'paused';
+  $('pauseStats').textContent = `${fmt(game.score)} points · ${fmt(game.distance)} m`;
+  show('pause');
+  sfx.duckMusic(0.1);
+}
+function resume() {
+  if (game.state !== 'paused') return;
+  closeModal();
+  game.state = 'running';
+  show(null);
+  last = performance.now();
+  sfx.duckMusic(0.32);
+}
 
 function reviveCost() {
   if (!catalog || !run) return null;
@@ -156,6 +254,9 @@ function onCrash() {
   const cost = reviveCost();
   if (cost == null || !player || player.diamonds < cost) return endRun();
   $('reviveCost').textContent = cost;
+  $('reviveSub').textContent = player.bestScore && game.score < player.bestScore
+    ? `${fmt(player.bestScore - game.score)} points to beat your best!`
+    : 'You\'re on a record run!';
   show('revive');
   let left = 5;
   const tick = () => {
@@ -182,6 +283,7 @@ async function doRevive() {
     show(null);
     last = performance.now();
     sfx.reward();
+    sfx.duckMusic(0.32);
   } catch (e) {
     handleApiError(e);
     endRun();
@@ -190,17 +292,36 @@ async function doRevive() {
   }
 }
 
+function countUp(el, to, ms = 900) {
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms);
+    el.textContent = fmt(to * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 async function endRun() {
   clearInterval(reviveTimer);
   game.state = 'over';
+  sfx.stopMusic();
   const stats = { score: Math.floor(game.score), coins: game.coins, diamonds: game.diamonds, distance: Math.floor(game.distance) };
-  $('overScore').textContent = fmt(stats.score);
-  $('overDist').textContent = `${fmt(stats.distance)} m`;
+  const prevBest = player?.bestScore || 0;
+  countUp($('overScore'), stats.score);
+  $('overDist').textContent = fmt(stats.distance);
   $('overCoins').textContent = fmt(stats.coins);
   $('overGems').textContent = fmt(stats.diamonds);
   $('overBest').hidden = true;
+  const bar = $('overProgress').querySelector('i');
+  bar.style.width = '0';
+  $('overProgressText').textContent = prevBest ? `Best ${fmt(prevBest)}` : 'First run!';
+  requestAnimationFrame(() => (bar.style.width = `${Math.min(100, prevBest ? (stats.score / prevBest) * 100 : 100)}%`));
   $('overNote').textContent = run ? 'Saving…' : 'Offline run: not saved.';
+  $('overNudge').hidden = !(player && player.isGuest && player.totalRuns >= 1);
   show('over');
+  $('hint').hidden = true;
+  game._lastStats = stats;
   if (!run) return;
   const id = run.id;
   run = null;
@@ -209,13 +330,30 @@ async function endRun() {
     player = r.player;
     $('overCoins').textContent = fmt(r.result.coins);
     $('overGems').textContent = fmt(r.result.diamonds);
-    $('overBest').hidden = !r.newBest;
-    if (r.newBest) sfx.reward();
+    if (r.newBest) {
+      $('overBest').hidden = false;
+      $('overProgressText').textContent = prevBest ? `Beat your best by ${fmt(r.result.score - prevBest)}!` : 'Personal best set!';
+      sfx.reward();
+      vibrate([40, 30, 40]);
+    } else if (prevBest) {
+      $('overProgressText').textContent = `${fmt(prevBest - r.result.score)} to beat your best`;
+    }
     $('overNote').textContent = `Saved · Wallet ${fmt(player.coins)} coins, ${fmt(player.diamonds)} diamonds${player.rank ? ` · Rank #${player.rank}` : ''}`;
+    $('overNudge').hidden = !player.isGuest || player.totalRuns < 2;
     renderWallet();
   } catch (e) {
     $('overNote').textContent = e.message;
   }
+}
+
+async function share() {
+  const s = game._lastStats || { score: 0, distance: 0 };
+  const text = `I scored ${fmt(s.score)} and ran ${fmt(s.distance)} m in Dodge Run by Sayf & Co. Can you beat me?`;
+  const url = location.origin;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Dodge Run', text, url });
+    else { await navigator.clipboard.writeText(`${text} ${url}`); toast('Copied. Paste it anywhere to challenge friends!'); }
+  } catch { /* cancelled */ }
 }
 
 function toMenu() {
@@ -223,6 +361,7 @@ function toMenu() {
   game.state = 'menu';
   show('menu');
   renderWallet();
+  sfx.startMusic(0);
 }
 
 // ---------- modals ----------
@@ -236,7 +375,7 @@ $('modalClose').onclick = () => { sfx.click(); closeModal(); };
 $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
 
 function runnerPreview(c) {
-  return `<div class="runner"><div class="b" style="background:${c.body}"></div><div class="s" style="background:${c.accent}"></div><div class="h" style="background:${c.skin}"></div><div class="cap" style="background:${c.accent}"></div><div class="l" style="left:18px;background:${c.body}"></div><div class="l" style="left:33px;background:${c.body}"></div></div>`;
+  return `<div class="runner"><div class="b" style="background:${c.body}"></div><div class="s" style="background:${c.accent}"></div><div class="h" style="background:${c.skin}"></div><div class="cap" style="background:${c.accent}"></div><div class="l" style="left:21px;background:${c.body};filter:brightness(.6)"></div><div class="l" style="left:36px;background:${c.body};filter:brightness(.6)"></div><div class="f" style="left:19px;background:${c.accent}"></div><div class="f" style="left:36px;background:${c.accent}"></div></div>`;
 }
 
 function price(p) {
@@ -256,35 +395,38 @@ function openShop(tab = 'skins') {
   if (tab === 'skins') {
     body = `<div class="grid">${catalog.skins.map((s) => {
       const owned = player.ownedSkins.includes(s.id), on = player.skin === s.id;
+      const afford = (player.coins >= (s.price.coins || 0)) && (player.diamonds >= (s.price.diamonds || 0));
       const btn = on ? `<button class="btn" disabled>Selected</button>`
         : owned ? `<button class="btn" data-equip="${s.id}">Select</button>`
-        : `<button class="btn btn-play" style="font-size:14px;letter-spacing:0;box-shadow:none" data-buy="${s.id}">${price(s.price)}</button>`;
+        : `<button class="btn btn-play" ${afford ? '' : 'style="filter:grayscale(.6) brightness(.8)"'} data-buy="${s.id}">${price(s.price)}</button>`;
       return `<div class="item ${on ? 'on' : ''}">${runnerPreview(s.colors)}<h3>${esc(s.name)}</h3>${btn}</div>`;
     }).join('')}</div>`;
   } else if (tab === 'power') {
     body = `<div class="grid">${catalog.upgrades.map((u) => {
       const lvl = player.upgrades[u.id] || 0, max = lvl >= u.max;
-      return `<div class="item"><h3>${esc(u.name)}</h3><p>${esc(u.desc)}</p><p>Lasts <b>${catalog.durations[lvl]}s</b>${max ? '' : ` → ${catalog.durations[lvl + 1]}s`}</p>
+      const P = POWERUPS[u.id];
+      return `<div class="item"><div class="p-ico" style="box-shadow:inset 0 0 0 2px ${P ? cssColor(P.color) : '#fff'}">${P ? P.icon : '★'}</div><h3>${esc(u.name)}</h3><p>${esc(u.desc)}</p><p>Lasts <b>${catalog.durations[lvl]}s</b>${max ? '' : ` → <b>${catalog.durations[lvl + 1]}s</b>`}</p>
         <div class="levels">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>
         ${max ? '<button class="btn" disabled>Max level</button>' : `<button class="btn" data-up="${u.id}"><i class="ico coin"></i> ${fmt(u.costs[lvl])}</button>`}</div>`;
     }).join('')}</div>`;
   } else {
     const ex = catalog.exchange;
-    body = `<div class="item"><h3>Swap diamonds for coins</h3><p>Trade <b>${ex.diamonds}</b> diamonds for <b>${fmt(ex.coins)}</b> coins.</p>
+    body = `<div class="item"><div class="p-ico">💱</div><h3>Swap diamonds for coins</h3><p>Trade <b>${ex.diamonds}</b> diamonds for <b>${fmt(ex.coins)}</b> coins.</p>
       <button class="btn" data-exchange="1"><i class="ico gem"></i> ${ex.diamonds} → <i class="ico coin"></i> ${fmt(ex.coins)}</button></div>
-      <p class="muted small" style="margin-top:14px">Earn diamonds by finding them on the track and from daily rewards.</p>`;
+      <p class="muted small" style="margin-top:14px">💎 Find diamonds on the track (look for the glow!) and collect them from daily rewards.</p>`;
   }
   openModal('Shop', tabs + body);
   const b = $('modalBody');
   b.querySelectorAll('[data-tab]').forEach((el) => (el.onclick = () => { sfx.click(); openShop(el.dataset.tab); }));
-  const act = async (fn, okMsg) => {
-    try { const r = await fn(); player = { ...player, ...r.player }; renderWallet(); sfx.reward(); toast(okMsg); openShop(tab); }
-    catch (e) { handleApiError(e); }
+  const act = async (el, fn, okMsg) => {
+    el.disabled = true;
+    try { const r = await fn(); player = { ...player, ...r.player }; renderWallet(); sfx.reward(); vibrate(30); toast(okMsg); openShop(tab); }
+    catch (e) { handleApiError(e); el.disabled = false; }
   };
-  b.querySelectorAll('[data-buy]').forEach((el) => (el.onclick = () => act(() => api.buySkin(el.dataset.buy), 'Unlocked!')));
-  b.querySelectorAll('[data-equip]').forEach((el) => (el.onclick = () => act(() => api.equip(el.dataset.equip), 'Runner selected')));
-  b.querySelectorAll('[data-up]').forEach((el) => (el.onclick = () => act(() => api.upgrade(el.dataset.up), 'Upgraded!')));
-  b.querySelectorAll('[data-exchange]').forEach((el) => (el.onclick = () => act(() => api.exchange(), 'Coins added')));
+  b.querySelectorAll('[data-buy]').forEach((el) => (el.onclick = () => act(el, () => api.buySkin(el.dataset.buy), 'Unlocked! 🎉')));
+  b.querySelectorAll('[data-equip]').forEach((el) => (el.onclick = () => act(el, () => api.equip(el.dataset.equip), 'Runner selected')));
+  b.querySelectorAll('[data-up]').forEach((el) => (el.onclick = () => act(el, () => api.upgrade(el.dataset.up), 'Upgraded! ⚡')));
+  b.querySelectorAll('[data-exchange]').forEach((el) => (el.onclick = () => act(el, () => api.exchange(), 'Coins added')));
 }
 
 async function openLeaders() {
@@ -308,8 +450,8 @@ function openDaily() {
     return `<div class="day ${cls}">Day ${i + 1}<b>${label}</b></div>`;
   }).join('');
   openModal('Daily reward', `<div class="days">${days}</div>
-    ${st.available ? '<button class="btn btn-play" id="claim" style="width:100%">Claim</button>' : '<p class="muted center">Come back tomorrow to keep your streak.</p>'}
-    <p class="muted small">Log in every day for bigger rewards. Miss a day and the streak restarts.</p>`);
+    ${st.available ? '<button class="btn btn-play" id="claim" style="width:100%">Claim reward</button>' : '<p class="muted center">Come back tomorrow to keep your streak 🔥</p>'}
+    <p class="muted small">Play every day for bigger rewards. Miss a day and the streak starts again.</p>`);
   const c = $('claim');
   if (c) c.onclick = async () => {
     c.disabled = true;
@@ -317,31 +459,57 @@ function openDaily() {
       const r = await api.claimDaily();
       player = { ...player, ...r.player };
       renderWallet();
-      sfx.reward();
-      toast(`+${[r.reward.coins ? r.reward.coins + ' coins' : '', r.reward.diamonds ? r.reward.diamonds + ' diamonds' : ''].filter(Boolean).join(' & ')}`);
+      sfx.reward(); vibrate([30, 30, 30]);
+      toast(`+${[r.reward.coins ? fmt(r.reward.coins) + ' coins' : '', r.reward.diamonds ? r.reward.diamonds + ' diamonds' : ''].filter(Boolean).join(' & ')} 🎉`);
       openDaily();
     } catch (e) { handleApiError(e); c.disabled = false; }
   };
 }
 
+function openSettings() {
+  const sw = (id, on) => `<button class="switch-t ${on ? 'on' : ''}" id="${id}" aria-pressed="${on}"></button>`;
+  openModal('Settings', `<div class="settings">
+    <div class="row"><span>Sound effects</span>${sw('setSfx', sfx.sfxOn)}</div>
+    <div class="row"><span>Music</span>${sw('setMusic', sfx.musicOn)}</div>
+    <div class="row"><span>Vibration<small>On supported phones</small></span>${sw('setVib', vibrateOn)}</div>
+    <div class="row"><span>Graphics<small>Use Low on older phones</small></span><div class="seg"><button data-q="high" class="${quality === 'high' ? 'on' : ''}">High</button><button data-q="low" class="${quality === 'low' ? 'on' : ''}">Low</button></div></div>
+    <div class="row"><span>Tutorial<small>Replay it on your next run</small></span><button class="btn" id="setTut" style="min-width:0;padding:8px 14px;margin:0">Replay</button></div>
+    <div class="row"><span>How to play</span><button class="btn" id="setHelp" style="min-width:0;padding:8px 14px;margin:0">Open</button></div>
+    <div class="row"><span>Account<small>${player ? esc(player.isGuest ? 'Guest: progress saved on this device' : player.username) : 'Offline'}</small></span><button class="btn" id="setAcc" style="min-width:0;padding:8px 14px;margin:0">${player?.isGuest ? 'Save' : 'View'}</button></div>
+    <div class="row" id="installRow" ${installPrompt ? '' : 'hidden'}><span>Install app<small>Play full-screen from your home screen</small></span><button class="btn" id="setInstall" style="min-width:0;padding:8px 14px;margin:0">Install</button></div>
+  </div>
+  <p class="muted small" style="margin-top:14px">Dodge Run is made by <a href="https://sayfandco.com/" target="_blank" rel="noopener" style="color:#C9A55C">Sayf &amp; Co.</a></p>`);
+  const toggle = (id, get, set) => { $(id).onclick = () => { const v = !get(); set(v); $(id).classList.toggle('on', v); sfx.click(); }; };
+  toggle('setSfx', () => sfx.sfxOn, (v) => sfx.setSfx(v));
+  toggle('setMusic', () => sfx.musicOn, (v) => { sfx.setMusic(v); if (v) sfx.startMusic(game.state === 'menu' ? 0 : 0.3); });
+  toggle('setVib', () => vibrateOn, (v) => { vibrateOn = v; pref.set('vibrate', v ? '1' : '0'); vibrate(30); });
+  $('modalBody').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => {
+    quality = b.dataset.q; pref.set('quality', quality); applyQuality(); sfx.click(); openSettings();
+  }));
+  $('setTut').onclick = () => { pref.set('tutorial', '0'); toast('The tutorial will play on your next run'); };
+  $('setHelp').onclick = openHelp;
+  $('setAcc').onclick = () => openAccount();
+  const inst = $('setInstall');
+  if (inst) inst.onclick = install;
+}
+
 function openHelp() {
   openModal('How to play', `<ul class="help">
     <li><b>Swipe left/right</b> (or <kbd>←</kbd> <kbd>→</kbd>) to change lanes.</li>
-    <li><b>Swipe up</b> or tap (or <kbd>↑</kbd> / <kbd>Space</kbd>) to jump over low barriers.</li>
-    <li><b>Swipe down</b> (or <kbd>↓</kbd>) to slide under high bars. Swipe down in the air to drop fast.</li>
-    <li>Cargo pods block the whole lane, so switch lanes.</li>
-    <li>Clipping something from the side makes you stumble. Stumble twice in a row and you're out.</li>
-    <li>Power-ups: <b style="color:#E63946">Magnet</b> pulls coins in, <b style="color:#4EA8DE">Shield</b> takes one hit, <b style="color:#9BE564">2x</b> doubles your score.</li>
-    <li>Spend <b>diamonds</b> to revive, and <b>coins</b> on new runners and longer power-ups in the Shop.</li>
-    <li>Pause with <kbd>Esc</kbd> or the ❚❚ button.</li></ul>
-    <p class="muted small">Dodge Run is made by <a href="https://sayfandco.com/" target="_blank" rel="noopener" style="color:#C9A55C">Sayf &amp; Co.</a></p>`);
+    <li><b>Swipe up</b> or tap (<kbd>↑</kbd> / <kbd>Space</kbd>) to jump over barriers.</li>
+    <li><b>Swipe down</b> (<kbd>↓</kbd>) to slide under signs. Swipe down in the air to drop fast.</li>
+    <li>Trams block a lane. Run up a <b>ramp</b> to race along the tram roofs!</li>
+    <li>Clip something from the side and you stumble. Stumble twice in a row and you're out.</li>
+    <li>Power-ups: 🧲 <b>Magnet</b> pulls in coins, 🛡️ <b>Shield</b> takes a hit, ✖2 <b>2x Score</b>, 🚀 <b>Jetpack</b> flies you over everything, 👟 <b>Super Jump</b> lets you leap onto trams.</li>
+    <li>Spend <b>diamonds</b> to revive, and <b>coins</b> on new runners and longer power-ups.</li>
+    <li>Pause with <kbd>Esc</kbd> or the pause button.</li></ul>`);
 }
 
 function openAccount(mode) {
   if (!player) return toast('Connecting…');
   if (!player.isGuest && mode !== 'login') {
     openModal('Your account', `
-      <h3 style="margin:4px 0">${esc(player.username)}</h3>
+      <div style="display:flex;align-items:center;gap:12px"><span class="avatar" style="width:52px;height:52px;${$('menuAvatar').getAttribute('style') || ''}"></span><h3 style="margin:0;font-size:22px">${esc(player.username)}</h3></div>
       <div class="stats">
         <div class="stat"><b>${fmt(player.bestScore)}</b><span>Best score</span></div>
         <div class="stat"><b>${player.rank ? '#' + player.rank : '-'}</b><span>Rank</span></div>
@@ -385,7 +553,8 @@ function openAccount(mode) {
       renderWallet();
       closeModal();
       sfx.reward();
-      toast(isLogin ? `Welcome back, ${player.username}!` : 'Account created. Progress saved!');
+      toast(isLogin ? `Welcome back, ${player.username}!` : 'Account created. Progress saved! 🎉');
+      $('overNudge').hidden = true;
     } catch (err) {
       $('authErr').textContent = err.message;
       btn.disabled = false;
@@ -399,34 +568,36 @@ function handleApiError(e, quiet) {
   if (!quiet) toast(e.message, 2200);
 }
 
-// ---------- wiring ----------
-$('btnPlay').onclick = startRun;
-$('btnAgain').onclick = startRun;
-$('btnMenu').onclick = () => { sfx.click(); toMenu(); };
-$('btnPause').onclick = pause;
-$('btnResume').onclick = () => { sfx.click(); resume(); };
-$('btnQuit').onclick = () => { sfx.click(); endRun(); };
-$('btnRevive').onclick = doRevive;
-$('btnSkip').onclick = () => { sfx.click(); endRun(); };
-$('btnShop').onclick = () => { sfx.click(); openShop(); };
-$('btnLeaders').onclick = () => { sfx.click(); openLeaders(); };
-$('btnDaily').onclick = () => { sfx.click(); openDaily(); };
-$('btnHelp').onclick = () => { sfx.click(); openHelp(); };
-$('btnAccount').onclick = () => { sfx.click(); openAccount(); };
-const soundLabel = () => ($('btnSound').textContent = sfx.muted ? '🔇 Sound off' : '🔊 Sound on');
-$('btnSound').onclick = () => { sfx.toggle(); soundLabel(); sfx.click(); };
-soundLabel();
-
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('btnInstall').hidden = false; });
-$('btnInstall').onclick = async () => {
+async function install() {
   if (!installPrompt) return;
   installPrompt.prompt();
   await installPrompt.userChoice.catch(() => {});
   installPrompt = null;
-  $('btnInstall').hidden = true;
-};
+}
 
-// Refresh the live wallet when the player returns to the tab.
+// ---------- wiring ----------
+const on = (id, fn) => { $(id).onclick = (e) => { sfx.unlock(); fn(e); }; };
+on('btnPlay', startRun);
+on('btnAgain', startRun);
+on('btnMenu', () => { sfx.click(); toMenu(); });
+on('btnShare', share);
+on('btnPause', pause);
+on('btnResume', () => { sfx.click(); resume(); });
+on('btnPauseSettings', () => { sfx.click(); openSettings(); });
+on('btnQuit', () => { sfx.click(); endRun(); });
+on('btnRevive', doRevive);
+on('btnSkip', () => { sfx.click(); endRun(); });
+on('btnShop', () => { sfx.click(); openShop(); });
+on('walletCoins', () => { sfx.click(); openShop('power'); });
+on('walletGems', () => { sfx.click(); openShop('bank'); });
+on('btnLeaders', () => { sfx.click(); openLeaders(); });
+on('btnDaily', () => { sfx.click(); openDaily(); });
+on('btnSettings', () => { sfx.click(); openSettings(); });
+on('btnAccount', () => { sfx.click(); openAccount(); });
+on('overNudge', () => { sfx.click(); openAccount(); });
+
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
+
 window.addEventListener('focus', async () => {
   if (game.state !== 'menu' || !api.hasToken()) return;
   try { player = await api.me(); online = true; renderWallet(); } catch { /* ignore */ }
@@ -437,23 +608,31 @@ window.addEventListener('online', () => { online = true; boot(); });
 async function boot() {
   try {
     catalog = catalog || (await api.catalog());
+    setLoad(75);
     player = api.hasToken() ? await api.me().catch(async (e) => { if (e.status === 401) { api.logout(); return api.guest(); } throw e; }) : await api.guest();
     online = true;
-  } catch (e) {
+    renderWallet();
+  } catch {
     online = false;
     $('menuName').textContent = 'Offline';
-    $('menuBest').textContent = 'Offline: you can still play, but rewards will not be saved.';
-    return;
+    $('menuSub').textContent = 'Rewards will not be saved';
+    $('menuBest').textContent = 'You can still play while offline.';
   }
-  renderWallet();
 }
 
-show('menu');
-boot();
+(async () => {
+  await Promise.race([boot(), new Promise((r) => setTimeout(r, 4000))]);
+  setLoad(100);
+  await (document.fonts?.ready?.catch(() => {}) ?? Promise.resolve());
+  game.refreshTextures();
+  show('menu');
+  setTimeout(() => $('loader').classList.add('out'), 150);
+  setTimeout(() => $('loader').remove(), 800);
+})();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
 // Expose for automated smoke tests.
-window.__dodge = { game, get player() { return player; } };
+window.__dodge = { game, renderer, get player() { return player; }, LANES };

@@ -25,7 +25,7 @@ function publicPlayer(p, extra = {}) {
     totalCoins: p.total_coins,
     skin: p.skin,
     ownedSkins: p.owned_skins,
-    upgrades: p.upgrades,
+    upgrades: { magnet: 0, shield: 0, multiplier: 0, jetpack: 0, sneakers: 0, ...p.upgrades },
     daily: eco.dailyStatus(p),
     ...extra,
   };
@@ -47,7 +47,7 @@ function newPlayer(username, now) {
     total_coins: 0,
     skin: 'sayf',
     owned_skins: ['sayf'],
-    upgrades: { magnet: 0, shield: 0, multiplier: 0 },
+    upgrades: { magnet: 0, shield: 0, multiplier: 0, jetpack: 0, sneakers: 0 },
     daily_streak: 0,
     last_daily: null,
     token_version: 0,
