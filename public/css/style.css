@@ -266,3 +266,10 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
   .avatar { width: 30px; height: 30px; }
   .pname small { display: none; }
 }
+
+/* brand-logo */
+.logo-mark{display:block;width:88px;height:88px;margin:0 auto 14px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.logo-mark.small{width:72px;height:72px;margin-bottom:12px}
+@media (min-aspect-ratio: 5/4) and (min-height: 561px){.brand .logo-mark{margin-left:0}}
+@media (max-height: 560px){.brand .logo-mark{display:none}}
+/* /brand-logo */
