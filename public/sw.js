@@ -1,8 +1,8 @@
 // Dodge Run service worker: the game shell works offline; the API never comes from cache.
-const VERSION = 'dodge-run-v3';
+const VERSION = 'dodge-run-v4';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/manifest.webmanifest',
-  '/js/main.js', '/js/engine.js', '/js/game.js', '/js/input.js', '/js/api.js', '/js/audio.js',
+  '/consent.js', '/consent.css', '/js/main.js', '/js/engine.js', '/js/game.js', '/js/input.js', '/js/api.js', '/js/audio.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
 ];
 
