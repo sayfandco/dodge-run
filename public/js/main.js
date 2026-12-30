@@ -29,7 +29,7 @@ let renderer;
 try {
   renderer = new Renderer($('game'));
 } catch (e) {
-  $('loader').innerHTML = `<div class="card center"><h2>Can't start the game</h2><p class="muted">${esc(e.message)} Try Chrome on a recent device.</p></div>`;
+  $('loader').innerHTML = `<div class="card center"><h2>Can't start the game</h2><p class="muted">${esc(e.message)} Your browser or device has 3D graphics switched off. Update the browser, turn on hardware acceleration in its settings, or try another device.</p><p><a class="btn btn-play" href="/">Try again</a></p><p class="small"><a href="/how-to-play">How to play</a> · <a href="https://games.sayfandco.com/">Play our simpler games</a></p></div>`;
   throw e;
 }
 setLoad(45);

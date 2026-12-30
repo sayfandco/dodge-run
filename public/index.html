@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Dodge Run by Sayf &amp; Co.</title>
+  <link rel="canonical" href="https://dodgerun.sayfandco.com/">
+  <title>Dodge Run: Free 3D Endless Runner Game by Sayf &amp; Co.</title>
   <meta name="description" content="Dodge Run by Sayf & Co.: a free 3D endless runner. Dodge trams, run across rooftops, fly with a jetpack, collect coins and diamonds and climb the leaderboard.">
   <meta name="theme-color" content="#0F1D30">
   <meta name="mobile-web-app-capable" content="yes">
@@ -24,6 +25,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,500;0,600;0,700;0,800;1,800;1,900&display=swap">
   <link rel="stylesheet" href="/css/style.css">
   <script src="/consent.js"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dodge Run","url":"https://dodgerun.sayfandco.com/","image":"https://dodgerun.sayfandco.com/icons/og-share.png","description":"A free 3D endless runner. Dodge trams, run across rooftops, collect coins and climb the leaderboard.","genre":"Endless runner","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Sayf & Co.","url":"https://sayfandco.com/"}}</script>
 </head>
 <body>
   <canvas id="game" aria-label="Dodge Run game"></canvas>
@@ -74,7 +76,8 @@
 
     <div class="brand">
       <img class="logo-mark" src="/icons/icon.svg" alt="" width="88" height="88">
-      <div class="logo"><span>DODGE</span><span class="gold">RUN</span></div>
+      <h1 class="logo"><span>DODGE</span> <span class="gold">RUN</span></h1>
+      <p class="intro">Run the city, dodge the trams and beat your best score. Free, no download.<br><a href="/how-to-play">How to play</a></p>
       <a class="by" href="https://sayfandco.com/" target="_blank" rel="noopener">by <b>Sayf &amp; Co.</b></a>
     </div>
 
@@ -140,7 +143,7 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <noscript><p class="noscript">Dodge Run needs JavaScript to play.</p></noscript>
+  <noscript><p class="noscript">Dodge Run needs JavaScript to play. <a href="/how-to-play">Read how to play</a></p></noscript>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

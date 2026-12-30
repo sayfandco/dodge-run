@@ -273,3 +273,11 @@ input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 @media (min-aspect-ratio: 5/4) and (min-height: 561px){.brand .logo-mark{margin-left:0}}
 @media (max-height: 560px){.brand .logo-mark{display:none}}
 /* /brand-logo */
+
+h1.logo{margin:0}
+.intro{max-width:330px;margin:12px auto 0;font-size:14px;line-height:1.5;color:var(--cream);text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.intro a{color:var(--gold);display:inline-block;padding:4px 0}
+@media (min-aspect-ratio:5/4) and (min-height:561px){.intro{margin-left:0}}
+@media (max-height:560px){.intro{display:none}}
+#loader .card a{color:var(--gold)}
+#loader .card a.btn{color:inherit;text-decoration:none;display:inline-block}

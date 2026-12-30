@@ -16,6 +16,7 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 const SECURITY_HEADERS = {
@@ -41,8 +42,9 @@ function rateLimiter() {
 }
 
 function clientIp(req) {
+  // The host's proxy adds the real address last; anything before it can be typed by the visitor.
   const fwd = req.headers['x-forwarded-for'];
-  return (fwd ? String(fwd).split(',')[0] : req.socket.remoteAddress || '').trim();
+  return (fwd ? String(fwd).split(',').pop() : req.socket.remoteAddress || '').trim();
 }
 
 function readJson(req, limit = 16 * 1024) {
@@ -83,6 +85,7 @@ function serveStatic(req, res) {
   } catch {
     return send(res, 400, 'Bad request');
   }
+  if (urlPath === '/how-to-play' || urlPath === '/how-to-play/') urlPath = '/how-to-play.html';
   if (urlPath.endsWith('/')) urlPath += 'index.html';
   const file = path.normalize(path.join(config.publicDir, urlPath));
   if (!file.startsWith(config.publicDir + path.sep)) return send(res, 403, 'Forbidden');
@@ -125,6 +128,9 @@ async function start({ port = config.port, store } = {}) {
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (/^www\./i.test(req.headers.host || '')) {
+      return send(res, 301, '', { Location: 'https://dodgerun.sayfandco.com' + url.pathname + url.search });
+    }
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
       return serveStatic(req, res);
